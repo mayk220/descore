@@ -155,6 +155,33 @@ router.get("/:gameId", async (req, res) => {
     [gameId],
   );
   const stats = rows[0];
+  const [reviewRows] = await db.execute(
+    `SELECT u.username, r.rating, r.gameplay_review, r.story_review,
+            r.design_review, r.music_review
+     FROM ratings r
+     JOIN users u ON u.id = r.user_id
+     WHERE r.game_id = ?
+       AND (NULLIF(r.gameplay_review, '') IS NOT NULL
+         OR NULLIF(r.story_review, '') IS NOT NULL
+         OR NULLIF(r.design_review, '') IS NOT NULL
+         OR NULLIF(r.music_review, '') IS NOT NULL)
+     ORDER BY r.updated_at DESC
+     LIMIT 10`,
+    [gameId],
+  );
+  const reviews = reviewRows.flatMap((row) => {
+    const texts = [
+      row.gameplay_review,
+      row.story_review,
+      row.design_review,
+      row.music_review,
+    ].filter((text) => typeof text === "string" && text.trim());
+    return texts.map((text) => ({
+      author: row.username,
+      score: row.rating,
+      text: text.trim(),
+    }));
+  }).slice(0, 3);
   return res.json({
     gameId,
     averageRating: average(stats.averageRating),
@@ -165,6 +192,7 @@ router.get("/:gameId", async (req, res) => {
       design: average(stats.design),
       music: average(stats.music),
     },
+    recentReviews: reviews,
   });
 });
 

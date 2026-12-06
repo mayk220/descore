@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import Header from "../components/Header";
 import AccountModal from "../components/AccountModal";
 import heroImage from "../assets/hero.png";
 import { useApi } from "../hooks/useApi";
+import { gameSlug } from "../utils/gameSlug";
 import styles from "../styles/ProfilePage.module.css";
 
 const avatarUrl =
@@ -19,12 +20,6 @@ const gameCoverImages = {
     "https://cdn.cloudflare.steamstatic.com/steam/apps/292030/library_600x900_2x.jpg",
   "Hollow Knight: Silksong":
     "https://cdn.cloudflare.steamstatic.com/steam/apps/1030300/library_600x900_2x.jpg",
-};
-const backendGames = {
-  3498: {
-    title: "Hollow Knight: Silksong",
-    image: gameCoverImages["Hollow Knight: Silksong"],
-  },
 };
 const defaultHistoryGames = [
   {
@@ -60,20 +55,6 @@ const ratingsStorageKey = "descoreRatings";
 const favoritesStorageKey = "descoreFavorites";
 const deletedGamesStorageKey = "descoreDeletedGames";
 const commentsStorageKey = "descoreComments";
-const franchises = [
-  {
-    name: "Hollow Knight",
-    image: "https://cdn.cloudflare.steamstatic.com/steam/apps/367520/library_600x900_2x.jpg",
-  },
-  {
-    name: "Resident Evil",
-    image: "https://cdn.cloudflare.steamstatic.com/steam/apps/2050650/library_600x900_2x.jpg",
-  },
-  {
-    name: "The Witcher",
-    image: "https://cdn.cloudflare.steamstatic.com/steam/apps/292030/library_600x900_2x.jpg",
-  },
-];
 const aspectLabels = {
   Геймплей: ["Gameplay", "gameplay"],
   Сюжет: ["Story", "story"],
@@ -106,20 +87,23 @@ function getSavedComments() {
   }
 }
 
+function getDeletedGameTitles() {
+  try {
+    const parsedTitles = JSON.parse(localStorage.getItem(deletedGamesStorageKey) || "[]");
+    return new Set(Array.isArray(parsedTitles) ? parsedTitles : []);
+  } catch {
+    return new Set();
+  }
+}
+
 function getHistoryGames() {
   let savedRatings;
-  let deletedGames;
+  const deletedGames = getDeletedGameTitles();
   try {
     const parsedRatings = JSON.parse(localStorage.getItem(ratingsStorageKey) || "[]");
     savedRatings = Array.isArray(parsedRatings) ? parsedRatings : [];
   } catch {
     savedRatings = [];
-  }
-  try {
-    const parsedDeletedGames = JSON.parse(localStorage.getItem(deletedGamesStorageKey) || "[]");
-    deletedGames = new Set(Array.isArray(parsedDeletedGames) ? parsedDeletedGames : []);
-  } catch {
-    deletedGames = new Set();
   }
 
   const activeRatings = savedRatings
@@ -201,6 +185,9 @@ function ProfilePage() {
     }
   });
   const [historyGames, setHistoryGames] = useState(getHistoryGames);
+  const [gameCatalog, setGameCatalog] = useState([]);
+  const [franchises, setFranchises] = useState([]);
+  const [franchiseError, setFranchiseError] = useState("");
   const username = profileForm.username || "Username";
   const profileAvatar = profileForm.avatar || avatarUrl;
   const ratedGamesCount = historyGames.filter(hasRating).length;
@@ -214,14 +201,26 @@ function ProfilePage() {
     const token = localStorage.getItem("descoreToken");
     if (!token) return;
 
-    request("/ratings/me", {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(({ ratings }) => {
+    const headers = { Authorization: `Bearer ${token}` };
+    request("/franchises/me", { headers })
+      .then(({ franchises: ratedFranchises }) => {
+        setFranchises(ratedFranchises);
+        setFranchiseError("");
+      })
+      .catch((error) => {
+        setFranchiseError(error.message || "Не вдалося завантажити франшизи");
+        console.error("Не вдалося завантажити франшизи профілю", error);
+      });
+
+    Promise.all([request("/ratings/me", { headers }), request("/games")])
+      .then(([{ ratings }, catalog]) => {
+        setGameCatalog(catalog);
+        const catalogById = new Map(catalog.map((game) => [Number(game.id), game]));
+        const deletedTitles = getDeletedGameTitles();
         const backendRatings = ratings
           .map((item) => {
-            const game = backendGames[item.gameId];
-            if (!game) return null;
+            const game = catalogById.get(Number(item.gameId));
+            if (!game || deletedTitles.has(game.title)) return null;
 
             const aspects = item.aspects || {};
             return {
@@ -242,16 +241,16 @@ function ProfilePage() {
 
         setHistoryGames((current) => {
           const games = new Map(current.map((game) => [game.title, game]));
-            backendRatings.forEach((game) => {
-              const localGame = games.get(game.title);
-              const reviews = Object.fromEntries(
-                ["gameplay", "story", "design", "music"].map((aspect) => [
-                  aspect,
-                  game.reviews?.[aspect] || localGame?.reviews?.[aspect] || "",
-                ]),
-              );
-              games.set(game.title, { ...localGame, ...game, reviews });
-            });
+          backendRatings.forEach((game) => {
+            const localGame = games.get(game.title);
+            const reviews = Object.fromEntries(
+              ["gameplay", "story", "design", "music"].map((aspect) => [
+                aspect,
+                game.reviews?.[aspect] || localGame?.reviews?.[aspect] || "",
+              ]),
+            );
+            games.set(game.title, { ...localGame, ...game, reviews });
+          });
           return [...games.values()];
         });
       })
@@ -339,8 +338,7 @@ function ProfilePage() {
     }
 
     const gameId =
-      game.gameId ||
-      Object.entries(backendGames).find(([, backendGame]) => backendGame.title === game.title)?.[0];
+      game.gameId || game.id || gameCatalog.find((backendGame) => backendGame.title === game.title)?.id;
 
     if (gameId) {
       try {
@@ -397,9 +395,7 @@ function ProfilePage() {
 
   async function deleteRating(game) {
     setRatingError("");
-    const mappedGameId = Object.entries(backendGames).find(
-      ([, backendGame]) => backendGame.title === game.title,
-    )?.[0];
+    const mappedGameId = gameCatalog.find((backendGame) => backendGame.title === game.title)?.id;
     const gameId = Number(game.gameId || mappedGameId);
     if (gameId && import.meta.env.VITE_API_URL) {
       const token = localStorage.getItem("descoreToken");
@@ -439,7 +435,22 @@ function ProfilePage() {
       deletedGamesStorageKey,
       JSON.stringify([...new Set([...deletedGames, game.title])]),
     );
-    setHistoryGames(getHistoryGames());
+    const remainingHistory = historyGames.filter((ratedGame) => ratedGame.title !== game.title);
+    setHistoryGames(remainingHistory);
+    const remainingGameIds = new Set(
+      remainingHistory
+        .filter(hasRating)
+        .map((ratedGame) => Number(ratedGame.gameId || ratedGame.id)),
+    );
+    const remainingFranchiseIds = new Set(
+      gameCatalog
+        .filter((catalogGame) => remainingGameIds.has(Number(catalogGame.id)))
+        .map((catalogGame) => catalogGame.franchiseId)
+        .filter(Boolean),
+    );
+    setFranchises((current) =>
+      current.filter((franchise) => remainingFranchiseIds.has(franchise.id)),
+    );
     setEditingTitle(null);
     setEditingForm(null);
     setRatingError("");
@@ -612,9 +623,28 @@ function ProfilePage() {
                     >
                       ★
                     </button>
-                    <img src={game.image} alt={game.title} />
+                    {game.gameId || game.id ? (
+                      <Link
+                        to={`/game/${gameSlug(game.title)}`}
+                        className={styles["history-game-cover"]}
+                        aria-label={`Відкрити сторінку гри ${game.title}`}
+                      >
+                        <img src={game.image} alt={game.title} />
+                      </Link>
+                    ) : (
+                      <img src={game.image} alt={game.title} />
+                    )}
                     <div>
-                      <h2>{game.title}</h2>
+                      {game.gameId || game.id ? (
+                        <Link
+                          to={`/game/${gameSlug(game.title)}`}
+                          className={styles["history-game-title"]}
+                        >
+                          <h2>{game.title}</h2>
+                        </Link>
+                      ) : (
+                        <h2>{game.title}</h2>
+                      )}
                       <p className={styles["review-date"]}>{formatRatedDate(game.date)}</p>
                       <div className={styles["rating-line"]}>
                         <span>{game.rating}</span> Моя оцінка
@@ -718,8 +748,20 @@ function ProfilePage() {
                     .filter((game) => favoriteGames.includes(game.title))
                     .map((game) => (
                       <div className={styles["favorite-game"]} key={game.title}>
-                        <img src={game.image} alt={game.title} />
-                        <span>{game.title}</span>
+                        {game.gameId || game.id ? (
+                          <Link
+                            to={`/game/${gameSlug(game.title)}`}
+                            aria-label={`Відкрити сторінку гри ${game.title}`}
+                          >
+                            <img src={game.image} alt={game.title} />
+                            <span>{game.title}</span>
+                          </Link>
+                        ) : (
+                          <>
+                            <img src={game.image} alt={game.title} />
+                            <span>{game.title}</span>
+                          </>
+                        )}
                       </div>
                     ))}
                 </div>
@@ -728,14 +770,20 @@ function ProfilePage() {
 
             <section className={styles["franchises"]}>
               <h2>Франшизи</h2>
-              <div className={styles["franchise-grid"]}>
-                {franchises.map((franchise) => (
-                  <article className={styles["franchise-card"]} key={franchise.name}>
-                    <img src={franchise.image} alt={franchise.name} />
-                    <span>{franchise.name}</span>
-                  </article>
-                ))}
-              </div>
+              {franchiseError ? (
+                <p role="alert">{franchiseError}</p>
+              ) : franchises.length ? (
+                <div className={styles["franchise-grid"]}>
+                  {franchises.map((franchise) => (
+                    <article className={styles["franchise-card"]} key={franchise.id}>
+                      <img src={franchise.image} alt={franchise.name} />
+                      <span>{franchise.name}</span>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p>Оціни гру, щоб побачити її франшизу.</p>
+              )}
             </section>
             <section className={styles["comment-box"]}>
               <h2>Твій коментар</h2>

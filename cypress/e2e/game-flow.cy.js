@@ -1,18 +1,37 @@
+const silksongGame = {
+  id: 3498,
+  title: "Hollow Knight: Silksong",
+  image: "https://example.com/silksong.jpg",
+  trailerUrl: "",
+  platform: "PC",
+  release: "2025",
+  criticScore: 90,
+  criticReviewsCount: 1,
+  criticAspectScores: { Геймплей: 9, Сюжет: 9, Дизайн: 9, Музика: 9 },
+  criticReviews: [["Example", 90, "Огляд"]],
+  description: "Деталі гри з API.",
+};
+
 describe("Game flow", () => {
   it("opens a game from the home page and prompts guests to register before rating", () => {
+    cy.intercept("GET", "**/games/hollow-knight-silksong", { body: silksongGame });
+    cy.intercept("GET", "**/ratings/3498", {
+      body: { averageRating: null, votesCount: 0, aspectAverages: {}, recentReviews: [] },
+    });
     cy.visit("/");
 
     cy.location("pathname").should("eq", "/main");
     cy.contains("h2", "Новинки").should("be.visible");
     cy.contains("a", "Hollow Knight: Silksong").click();
 
-    cy.location("pathname").should("eq", "/game");
+    cy.location("pathname").should("eq", "/game/hollow-knight-silksong");
     cy.contains("h1", "Hollow Knight: Silksong").should("be.visible");
     cy.contains("button", "Оцінити").click();
     cy.contains("Зареєструйтесь спочатку").should("be.visible");
   });
 
   it("saves a rating for a signed-in user without requiring a live API", () => {
+    cy.intercept("GET", "**/games/hollow-knight-silksong", { body: silksongGame });
     cy.intercept("GET", "**/ratings/3498", {
       body: { averageRating: null, votesCount: 0, aspectAverages: {} },
     });

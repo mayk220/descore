@@ -95,6 +95,17 @@ body {
   object-fit: cover;
   background: #26333d;
 }
+.history-game-cover {
+  display: flex;
+  flex: 0 0 auto;
+}
+.history-game-title {
+  color: inherit;
+  text-decoration: none;
+}
+.history-game-title:hover {
+  color: #53d6cf;
+}
 .favorite-button {
   position: absolute;
   top: 10px;
@@ -451,6 +462,17 @@ body {
   gap: 8px;
   min-width: 0;
   color: #e6edf3;
+}
+.favorite-game a {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.favorite-game a:hover {
+  color: #53d6cf;
 }
 .favorite-game img {
   width: 100px;

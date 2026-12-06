@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import GamePage from "./pages/GamePage";
 import MainPage from "./pages/MainPage";
 import ProfilePage from "./pages/ProfilePage";
+import EditorialPage from "./pages/EditorialPage";
 
 function ProtectedRoute({ children }) {
   const isRegistered = Boolean(
@@ -19,6 +20,8 @@ function App() {
           <Route index element={<Navigate to="/main" replace />} />
           <Route path="main" element={<MainPage />} />
           <Route path="game" element={<GamePage />} />
+          <Route path="game/:gameId" element={<GamePage />} />
+          <Route path="editorial/:editorialId" element={<EditorialPage />} />
           <Route
             path="profile"
             element={

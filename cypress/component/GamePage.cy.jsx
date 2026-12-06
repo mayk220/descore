@@ -5,8 +5,33 @@ import GamePage from "../../src/pages/GamePage";
 describe("GamePage", () => {
   beforeEach(() => {
     cy.clearLocalStorage();
+    cy.intercept("GET", "**/api/games/3498", {
+      body: {
+        id: 3498,
+        title: "Hollow Knight: Silksong",
+        platform: "PC | Доступна на: Всі платформи",
+        release: "Реліз: 4 вересня 2025",
+        trailerUrl: "https://www.youtube.com/embed/pFAknD_9U7c",
+        criticScore: 90,
+        criticReviewsCount: 199,
+        description: "Опис гри з API",
+        criticAspectScores: {
+          Геймплей: 9.4,
+          Сюжет: 9.1,
+          "Графіка/Дизайн": 9.3,
+          Музика: 8.9,
+        },
+        criticReviews: [["GamePro", 95, "Відгук з API"]],
+      },
+    }).as("getGame");
+    cy.intercept("GET", "**/api/games", { body: [] });
     cy.intercept("GET", "**/api/ratings/3498", {
-      body: { averageRating: 8.5, votesCount: 2, aspectAverages: {} },
+      body: {
+        averageRating: 8.5,
+        votesCount: 2,
+        aspectAverages: {},
+        recentReviews: [{ author: "APIPlayer", score: 9, text: "Відгук зареєстрованого користувача" }],
+      },
     }).as("getRatings");
   });
 
@@ -16,7 +41,12 @@ describe("GamePage", () => {
         <GamePage />
       </MemoryRouter>,
     );
-    cy.wait("@getRatings");
+    cy.wait(["@getGame", "@getRatings"]);
+    cy.contains("Опис гри з API").should("be.visible");
+    cy.contains("Відгук з API").should("be.visible");
+    cy.contains("APIPlayer").should("be.visible");
+    cy.contains("Відгук зареєстрованого користувача").should("be.visible");
+    cy.contains("HornetFan").should("not.exist");
 
     cy.contains("button", "Оцінити").click();
     cy.contains("Зареєструйтесь спочатку").should("be.visible");
@@ -47,7 +77,7 @@ describe("GamePage", () => {
         <GamePage />
       </MemoryRouter>,
     );
-    cy.wait("@getRatings");
+    cy.wait(["@getGame", "@getRatings"]);
     cy.contains("button", "Оцінити").click();
     cy.contains("button", "Надіслати").click();
     cy.contains("Введіть оцінку від 1 до 10").should("be.visible");

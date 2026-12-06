@@ -1,3 +1,6 @@
+// ТІЛЬКИ МІГРАЦІЯ ДАННИХ З JSON В MYSQL. ВСІ ДАНІ ЗЧИТУЮТЬСЯ З БАЗИ ДАННИХ
+
+
 const fs = require("fs");
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
@@ -30,10 +33,89 @@ function reviewFor(rating, aspect) {
 async function importJsonData() {
   const users = readJsonArray("users.json");
   const ratings = readJsonArray("ratings.json");
+  const franchises = readJsonArray("franchises.json");
+  const games = readJsonArray("games.json");
+  const editorials = readJsonArray("editorials.json");
   const connection = await db.getConnection();
 
   try {
     await connection.beginTransaction();
+    for (const franchise of franchises) {
+      if (typeof franchise.id !== "string" || typeof franchise.name !== "string") {
+        throw new Error("Знайдено некоректний запис франшизи в franchises.json");
+      }
+      await connection.execute(
+        `INSERT INTO franchises (id, name, image)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE name = VALUES(name), image = VALUES(image)`,
+        [franchise.id, franchise.name, typeof franchise.image === "string" ? franchise.image : null],
+      );
+    }
+
+    for (const game of games) {
+      if (!Number.isInteger(game.id) || typeof game.title !== "string") {
+        throw new Error("Знайдено некоректний запис гри в games.json");
+      }
+      await connection.execute(
+        `INSERT INTO games (
+           id, franchise_id, title, image, trailer_url, platform, release_label,
+           critic_score, critic_reviews_count, description,
+           critic_aspect_scores, critic_reviews
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSON), CAST(? AS JSON))
+         ON DUPLICATE KEY UPDATE
+           franchise_id = VALUES(franchise_id),
+           title = VALUES(title),
+           image = VALUES(image),
+           trailer_url = VALUES(trailer_url),
+           platform = VALUES(platform),
+           release_label = VALUES(release_label),
+           critic_score = VALUES(critic_score),
+           critic_reviews_count = VALUES(critic_reviews_count),
+           description = VALUES(description),
+           critic_aspect_scores = VALUES(critic_aspect_scores),
+           critic_reviews = VALUES(critic_reviews)`,
+        [
+          game.id,
+          typeof game.franchiseId === "string" ? game.franchiseId : null,
+          game.title,
+          game.image || null,
+          game.trailerUrl || null,
+          game.platform || null,
+          game.release || null,
+          Number.isInteger(game.criticScore) ? game.criticScore : null,
+          Number.isInteger(game.criticReviewsCount) ? game.criticReviewsCount : null,
+          game.description || null,
+          JSON.stringify(game.criticAspectScores || {}),
+          JSON.stringify(game.criticReviews || []),
+        ],
+      );
+    }
+
+    for (const editorial of editorials) {
+      if (typeof editorial.id !== "string" || typeof editorial.title !== "string") {
+        throw new Error("Знайдено некоректний запис статті в editorials.json");
+      }
+      await connection.execute(
+        `INSERT INTO editorials (id, title, subtitle, image, paragraphs, content)
+         VALUES (?, ?, ?, ?, CAST(? AS JSON), ?)
+         ON DUPLICATE KEY UPDATE
+           title = VALUES(title),
+           subtitle = VALUES(subtitle),
+           image = VALUES(image),
+           paragraphs = VALUES(paragraphs),
+           content = VALUES(content)`,
+        [
+          editorial.id,
+          editorial.title,
+          editorial.subtitle || null,
+          editorial.image || null,
+          JSON.stringify(editorial.paragraphs || []),
+          editorial.content || null,
+        ],
+      );
+    }
+
     for (const user of users) {
       if (
         !Number.isInteger(user.id) ||
@@ -48,7 +130,11 @@ async function importJsonData() {
       await connection.execute(
         `INSERT INTO users (id, email, username, password_hash, avatar)
          VALUES (?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE id = id`,
+         ON DUPLICATE KEY UPDATE
+           email = VALUES(email),
+           username = VALUES(username),
+           password_hash = VALUES(password_hash),
+           avatar = VALUES(avatar)`,
         [
           user.id,
           user.email.trim().toLowerCase(),
@@ -77,7 +163,16 @@ async function importJsonData() {
            gameplay_review, story_review, design_review, music_review
          )
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE user_id = user_id`,
+         ON DUPLICATE KEY UPDATE
+           rating = VALUES(rating),
+           gameplay = VALUES(gameplay),
+           story = VALUES(story),
+           design = VALUES(design),
+           music = VALUES(music),
+           gameplay_review = VALUES(gameplay_review),
+           story_review = VALUES(story_review),
+           design_review = VALUES(design_review),
+           music_review = VALUES(music_review)`,
         [
           item.userId,
           item.gameId,
@@ -94,7 +189,10 @@ async function importJsonData() {
       );
     }
     await connection.commit();
-    console.log(`Імпортовано записи: користувачів — ${users.length}, оцінок — ${ratings.length}.`);
+    console.log(
+      `Імпортовано: користувачів — ${users.length}, франшиз — ${franchises.length}, ` +
+      `ігор — ${games.length}, статей — ${editorials.length}, оцінок — ${ratings.length}.`,
+    );
   } catch (error) {
     await connection.rollback();
     throw error;

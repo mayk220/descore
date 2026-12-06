@@ -2,6 +2,20 @@ const gameTitle = "Hollow Knight: Silksong";
 
 describe("Rating API errors", () => {
   it("shows a save error and does not store a failed game rating", () => {
+    cy.intercept("GET", "**/games/3498", {
+      body: {
+        id: 3498,
+        title: gameTitle,
+        image: "https://example.com/silksong.jpg",
+        platform: "PC",
+        release: "2025",
+        criticScore: 90,
+        criticReviewsCount: 1,
+        criticAspectScores: { Геймплей: 9, Сюжет: 9, Дизайн: 9, Музика: 9 },
+        criticReviews: [["Example", 90, "Огляд"]],
+        description: "Деталі гри з API.",
+      },
+    });
     cy.intercept("GET", "**/ratings/3498", {
       body: { averageRating: null, votesCount: 0, aspectAverages: {} },
     });

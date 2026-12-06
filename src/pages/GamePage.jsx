@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
 import Header from "../components/Header";
 import AccountModal from "../components/AccountModal";
 import { useApi } from "../hooks/useApi";
@@ -20,17 +21,6 @@ const initialReviews = {
 
 const ratingsStorageKey = "descoreRatings";
 const deletedGamesStorageKey = "descoreDeletedGames";
-const gameId = 3498;
-const gameTitle = "Hollow Knight: Silksong";
-const gameImage =
-  "https://cdn.cloudflare.steamstatic.com/steam/apps/1030300/library_600x900_2x.jpg";
-const criticAspectScores = {
-  Геймплей: 9.4,
-  Сюжет: 9.1,
-  "Графіка/Дизайн": 9.3,
-  Музика: 8.9,
-};
-
 function getScoreClass(value) {
   const score = Number(value);
   if (!value) return "";
@@ -39,8 +29,22 @@ function getScoreClass(value) {
   return styles["score-red"];
 }
 
+function getCriticScoreClass(value) {
+  const score = Number(value);
+  if (!value) return "";
+  if (score >= 90) return styles["score-blue"];
+  if (score >= 75) return styles["score-green"];
+  return styles["score-red"];
+}
+
 function GamePage() {
   const { request } = useApi();
+  const { gameId: routeGameId } = useParams();
+  const gameIdentifier = routeGameId || "3498";
+  const routeNumericId = Number(gameIdentifier);
+  const [game, setGame] = useState(null);
+  const [isGameLoading, setIsGameLoading] = useState(Boolean(import.meta.env.VITE_API_URL));
+  const gameId = game?.id ?? routeNumericId;
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [accountMode, setAccountMode] = useState("register");
   const [isRegistered, setIsRegistered] = useState(
@@ -60,6 +64,7 @@ function GamePage() {
     averageRating: null,
     votesCount: 0,
     aspectAverages: {},
+    recentReviews: [],
   });
   const [ratingError, setRatingError] = useState("");
 
@@ -67,30 +72,51 @@ function GamePage() {
     if (!import.meta.env.VITE_API_URL) return;
 
     const token = localStorage.getItem("descoreToken");
-    request(`/ratings/${gameId}`)
-      .then(setUserStats)
-      .catch((error) => setRatingError(error.message));
+    request(`/games/${encodeURIComponent(gameIdentifier)}`)
+      .then((loadedGame) => {
+        setRatingError("");
+        setIsGameLoading(false);
+        setMyRating("");
+        setOverallScore("");
+        setScores(initialScores);
+        setReviews(initialReviews);
+        setUserStats({
+          averageRating: null,
+          votesCount: 0,
+          aspectAverages: {},
+          recentReviews: [],
+        });
+        setGame(loadedGame);
+        request(`/ratings/${loadedGame.id}`)
+          .then(setUserStats)
+          .catch((error) => setRatingError(error.message));
 
-    if (token) {
-      request(`/ratings/me/${gameId}`, {
-        headers: { Authorization: `Bearer ${token}` },
+        if (token) {
+          request(`/ratings/me/${loadedGame.id}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+            .then((mine) => {
+              if (mine.rating !== null) {
+                setMyRating(mine.rating);
+                setOverallScore(mine.rating);
+                setScores({
+                  gameplay: mine.aspects?.gameplay ?? "",
+                  story: mine.aspects?.story ?? "",
+                  design: mine.aspects?.design ?? "",
+                  music: mine.aspects?.music ?? "",
+                });
+                setReviews(mine.reviews || initialReviews);
+              }
+            })
+            .catch((error) => setRatingError(error.message));
+        }
       })
-        .then((mine) => {
-          if (mine.rating !== null) {
-            setMyRating(mine.rating);
-            setOverallScore(mine.rating);
-            setScores({
-              gameplay: mine.aspects?.gameplay ?? "",
-              story: mine.aspects?.story ?? "",
-              design: mine.aspects?.design ?? "",
-              music: mine.aspects?.music ?? "",
-            });
-            setReviews(mine.reviews || initialReviews);
-          }
-        })
-        .catch((error) => setRatingError(error.message));
-    }
-  }, [request]);
+      .catch((error) => {
+        setGame(null);
+        setRatingError(error.message);
+        setIsGameLoading(false);
+      });
+  }, [gameIdentifier, request]);
 
   function updateScore(name, value) {
     const nextValue = value === "" ? "" : Math.max(1, Math.min(10, Number(value)));
@@ -119,8 +145,8 @@ function GamePage() {
     }
     const rating = {
       gameId,
-      title: gameTitle,
-      image: gameImage,
+      title: game.title,
+      image: game.image,
       date: new Date().toLocaleDateString("uk-UA", {
         day: "numeric",
         month: "long",
@@ -156,7 +182,6 @@ function GamePage() {
             reviews: rating.reviews,
           }),
         });
-        setUserStats(await request(`/ratings/${gameId}`));
       }
 
       let savedRatings;
@@ -169,22 +194,54 @@ function GamePage() {
 
       const updatedRatings = [
         rating,
-        ...savedRatings.filter((savedRating) => savedRating.title !== gameTitle),
+        ...savedRatings.filter((savedRating) => savedRating.title !== game.title),
       ];
       localStorage.setItem(ratingsStorageKey, JSON.stringify(updatedRatings));
       const deletedGames = JSON.parse(localStorage.getItem(deletedGamesStorageKey) || "[]");
       localStorage.setItem(
         deletedGamesStorageKey,
-        JSON.stringify(deletedGames.filter((title) => title !== gameTitle)),
+        JSON.stringify(deletedGames.filter((title) => title !== game.title)),
       );
       setMyRating(rating.rating);
       setOverallScore("");
       setScores(initialScores);
       setReviews(initialReviews);
       setIsRatingOpen(false);
+      if (import.meta.env.VITE_API_URL) {
+        request(`/ratings/${gameId}`)
+          .then(setUserStats)
+          .catch((error) => setRatingError(error.message));
+      }
     } catch (error) {
       setRatingError(error.message);
     }
+  }
+
+  if (!game) {
+    return (
+      <div className={styles["game-page"]}>
+        <Header
+          isRegistered={isRegistered}
+          onRegisterClick={() => {
+            setAccountMode("register");
+            setIsAccountOpen(true);
+          }}
+          onLoggedOut={() => setIsRegistered(false)}
+          onProfileClick={() => {}}
+          onLogoClick={() => {}}
+        />
+        <main className={styles["main-content"]}>
+          <section className={styles["description"]}>
+            <h2>{isGameLoading ? "Завантаження гри…" : "Гру не знайдено"}</h2>
+            <p>
+              {isGameLoading
+                ? "Завантажуємо дані з каталогу."
+                : ratingError || "Для цього ID немає даних у каталозі."}
+            </p>
+          </section>
+        </main>
+      </div>
+    );
   }
 
   return (
@@ -215,7 +272,7 @@ function GamePage() {
       />
 
       <header className={styles["header"]}>
-        <h1>Hollow Knight: Silksong</h1>
+        <h1>{game.title}</h1>
         <div className={styles["rate-class"]}>
           {authNotice && (
             <p className={styles["auth-notice"]} role="alert">
@@ -236,24 +293,30 @@ function GamePage() {
             Оцінити
           </button>
         </div>
-        <p className={styles["platform"]}>PC | Доступна на: Всі платформи</p>
-        <p className={styles["release"]}>Реліз: 4 вересня 2025</p>
+        <p className={styles["platform"]}>{game.platform}</p>
+        <p className={styles["release"]}>{game.release}</p>
         {ratingError && <p className={styles["auth-notice"]}>{ratingError}</p>}
       </header>
 
       <main className={styles["main-content"]}>
         <section className={styles["top-section"]}>
           <div className={styles["video-box"]}>
-            <iframe
-              src="https://www.youtube.com/embed/pFAknD_9U7c"
-              title="Silksong - trailer"
-              allowFullScreen
-            />
+            {game.trailerUrl ? (
+              <iframe
+                src={game.trailerUrl}
+                title={`${game.title} - trailer`}
+                allowFullScreen
+              />
+            ) : (
+              <img src={game.image} alt={game.title} />
+            )}
           </div>
           <div className={styles["score-panel"]}>
             <div className={styles["score"] + " " + styles["metascore"]}>
               <span className={styles["label"]}>Оцінка критиків</span>
-              <span className={styles["value"]}>90</span>
+              <span className={styles["value"] + " " + getCriticScoreClass(game.criticScore)}>
+                {game.criticScore}
+              </span>
               <button
                 type="button"
                 className={styles["details-link"]}
@@ -261,7 +324,7 @@ function GamePage() {
               >
                 Глянути детально
               </button>
-              <span className={styles["user-count"]}>199 оглядів</span>
+              <span className={styles["user-count"]}>{game.criticReviewsCount} оглядів</span>
             </div>
             <div className={styles["score"] + " " + styles["userscore"]}>
               <span className={styles["label"]}>Оцінка користувачів</span>
@@ -285,37 +348,26 @@ function GamePage() {
 
         <section className={styles["description"]}>
           <h2>Опис гри</h2>
-          <p>
-            Hollow Knight: Silksong — продовження культової метроїдванії від Team Cherry. Ви граєте
-            за Хорнет, принцесу-захисницю, яка опинилася в новому королівстві. Досліджуйте
-            величезний світ, наповнений новими ворогами, союзниками та викликами. Вас чекають сотні
-            унікальних ворогів, нові здібності, крафт предметів і епічні битви з босами.
-          </p>
+          <p>{game.description}</p>
         </section>
 
         <ReviewSection
           title="Огляди критиків"
-          reviews={[
-            [
-              "GamePro",
-              95,
-              "Silksong піднімає планку метроїдваній. Вражаючий дизайн світу та бойова система.",
-            ],
-            ["IGN", 92, "Неймовірна атмосфера, складні боси та глибокий геймплей."],
-            ["GameSpot", 90, "Team Cherry знову створили шедевр, який захоплює з перших хвилин."],
-          ]}
+          reviews={game.criticReviews.map((review) =>
+            Array.isArray(review) ? review : [review.author, review.score, review.text],
+          )}
         />
         <ReviewSection
           title="Відгуки користувачів"
-          reviews={[
-            ["HornetFan", 10, "Найкраща метроїдванія. Бої та музика — просто магія."],
-            [
-              "BugKnight",
-              8,
-              "Дуже гарна гра, але складність висока навіть для ветеранів Hollow Knight.",
-            ],
-            ["SilkLover", 9, "Світ величезний і красивий. Кожна локація — витвір мистецтва."],
-          ]}
+          reviews={
+            userStats.recentReviews?.length
+              ? userStats.recentReviews.map((review) => [
+                  review.author,
+                  review.score,
+                  review.text,
+                ])
+              : []
+          }
         />
       </main>
 
@@ -450,7 +502,7 @@ function GamePage() {
               &times;
             </button>
             <h2>Оцінки аспектів від критиків</h2>
-            {Object.entries(criticAspectScores).map(([aspect, score]) => (
+            {Object.entries(game.criticAspectScores).map(([aspect, score]) => (
               <div className={styles["rating-detail"]} key={aspect}>
                 <span>{aspect}</span>
                 <strong>{score}/10</strong>
@@ -498,13 +550,17 @@ function ReviewSection({ title, reviews }) {
   return (
     <section className={title === "Огляди критиків" ? "critic-reviews" : "user-reviews"}>
       <h2>{title}</h2>
-      <ul>
-        {reviews.map(([author, score, text]) => (
-          <li key={author}>
-            <strong>{author}:</strong> {score} — “{text}”
-          </li>
-        ))}
-      </ul>
+      {reviews.length ? (
+        <ul>
+          {reviews.map(([author, score, text], index) => (
+            <li key={`${author}-${index}`}>
+              <strong>{author}:</strong> {score} — “{text}”
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>Поки немає відгуків користувачів.</p>
+      )}
     </section>
   );
 }

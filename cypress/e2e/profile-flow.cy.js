@@ -13,6 +13,27 @@ const gameRating = {
 
 function visitProfile(path = "/profile", ratings = [], comments = []) {
   cy.intercept("GET", "**/ratings/me", { body: { ratings } });
+  cy.intercept("GET", "**/games", {
+    body: [
+      {
+        id: 3498,
+        title: gameTitle,
+        image: "https://example.com/silksong.jpg",
+        franchiseId: "hollow-knight",
+      },
+    ],
+  });
+  cy.intercept("GET", "**/franchises/me", {
+    body: {
+      franchises: [
+        {
+          id: "hollow-knight",
+          name: "Hollow Knight",
+          image: "https://example.com/hollow-knight.jpg",
+        },
+      ],
+    },
+  });
 
   cy.visit(path, {
     onBeforeLoad(window) {

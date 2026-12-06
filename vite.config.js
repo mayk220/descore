@@ -2,12 +2,12 @@ import react from "@vitejs/plugin-react";
 import { createInstrumenter } from "istanbul-lib-instrument";
 import { defineConfig } from "vite";
 
-function coverageInstrumentation() {
+function coverageInstrumentation(coverageEnabled) {
   return {
     name: "coverage-instrumentation",
     enforce: "post",
     transform(code, id) {
-      if (process.env.VITE_COVERAGE !== "true" || !/[\\/]src[\\/].+\.(?:js|jsx)$/.test(id)) {
+      if (!coverageEnabled || !/[\\/]src[\\/].+\.(?:js|jsx)$/.test(id)) {
         return null;
       }
 
@@ -19,10 +19,11 @@ function coverageInstrumentation() {
   };
 }
 
-export default defineConfig({
-  define:
-    process.env.VITE_COVERAGE === "true"
-      ? { "import.meta.env.VITE_API_URL": JSON.stringify("/api") }
-      : {},
-  plugins: [react(), coverageInstrumentation()],
+export default defineConfig(({ mode }) => {
+  const coverageEnabled = process.env.VITE_COVERAGE === "true" || mode === "e2e";
+
+  return {
+    define: coverageEnabled ? { "import.meta.env.VITE_API_URL": JSON.stringify("/api") } : {},
+    plugins: [react(), coverageInstrumentation(coverageEnabled)],
+  };
 });

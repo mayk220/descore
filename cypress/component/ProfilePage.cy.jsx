@@ -5,6 +5,28 @@ import ProfilePage from "../../src/pages/ProfilePage";
 describe("ProfilePage", () => {
   beforeEach(() => {
     cy.clearLocalStorage();
+    cy.intercept("GET", "**/api/ratings/me", { body: { ratings: [] } });
+    cy.intercept("GET", "**/api/games", {
+      body: [
+        {
+          id: 3498,
+          title: "Hollow Knight: Silksong",
+          image: "https://example.com/silksong.jpg",
+          franchiseId: "hollow-knight",
+        },
+      ],
+    }).as("getGames");
+    cy.intercept("GET", "**/api/franchises/me", {
+      body: {
+        franchises: [
+          {
+            id: "hollow-knight",
+            name: "Hollow Knight",
+            image: "https://example.com/hollow-knight.jpg",
+          },
+        ],
+      },
+    }).as("getFranchises");
   });
 
   it("publishes sanitized comments and supports off-topic and delete confirmation", () => {
@@ -93,8 +115,16 @@ describe("ProfilePage", () => {
       </MemoryRouter>,
     );
 
-    cy.wait("@getMyRatings");
+    cy.wait(["@getMyRatings", "@getGames", "@getFranchises"]);
+    cy.contains("button", "← Профіль").click();
+    cy.contains('[class*="franchises"]', "Hollow Knight").should("be.visible");
+    cy.contains("button", "Історія ігор").click();
     cy.contains("article", "Hollow Knight: Silksong").within(() => {
+      cy.contains("a", "Hollow Knight: Silksong").should(
+        "have.attr",
+        "href",
+        "/game/hollow-knight-silksong",
+      );
       cy.contains("button", "Подивитись детально").click();
       cy.contains("Great").should("be.visible");
       cy.contains("button", "Редагувати оцінку").click();
@@ -108,5 +138,9 @@ describe("ProfilePage", () => {
       cy.contains("button", "Видалити оцінку").click();
       cy.contains("Hollow Knight: Silksong").should("not.exist");
     });
+    cy.contains("button", "← Профіль").click();
+    cy.contains('[class*="franchises"]', "Оціни гру, щоб побачити її франшизу.").should(
+      "be.visible",
+    );
   });
 });

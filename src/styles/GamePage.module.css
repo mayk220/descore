@@ -67,6 +67,14 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
+.video-box img {
+  width: 100%;
+  max-height: 432px;
+  border-radius: 8px;
+  object-fit: cover;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
 .score-panel {
   display: flex;
   flex: 1;
@@ -108,6 +116,15 @@
 }
 .myscore .value {
   color: #00bcd4;
+}
+.score-blue {
+  color: #2196f3 !important;
+}
+.score-green {
+  color: #4caf50 !important;
+}
+.score-red {
+  color: #f44336 !important;
 }
 .score .note {
   margin: 4px 0 0;
@@ -165,6 +182,11 @@
 .user-reviews li {
   color: #ddd;
   font-size: 0.95rem;
+}
+
+.user-reviews p {
+  margin: 0;
+  color: #aaa;
 }
 
 .rate-class {

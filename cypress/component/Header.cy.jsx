@@ -10,6 +10,15 @@ function CurrentPath() {
 describe("Header", () => {
   beforeEach(() => {
     cy.clearLocalStorage();
+    cy.intercept("GET", "**/api/games", {
+      body: [
+        {
+          id: 3498,
+          title: "Hollow Knight: Silksong",
+          image: "https://example.com/silksong.jpg",
+        },
+      ],
+    }).as("getGames");
   });
 
   it("focuses search and opens the registration callback", () => {
@@ -20,11 +29,26 @@ describe("Header", () => {
       </MemoryRouter>,
     );
 
+    cy.get('i[class*="fa-bars"]').should("not.exist");
     cy.get('input[placeholder="Search"]').as("search");
     cy.get('i[class*="search-icon"]').click({ force: true });
     cy.get("@search").should("have.focus");
     cy.contains("button", "Реєстрація").click();
     cy.wrap(onRegisterClick).should("have.been.calledOnce");
+  });
+
+  it("searches the backend game catalog and opens the selected game", () => {
+    mount(
+      <MemoryRouter initialEntries={["/main"]}>
+        <Header isRegistered={false} />
+        <CurrentPath />
+      </MemoryRouter>,
+    );
+    cy.wait("@getGames");
+    cy.get('input[placeholder="Search"]').type("silksong");
+    cy.contains('[role="option"]', "Hollow Knight: Silksong").click();
+
+    cy.get("output").should("have.text", "/game/hollow-knight-silksong");
   });
 
   it("navigates from the profile menu and clears the session on logout", () => {
