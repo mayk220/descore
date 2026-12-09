@@ -19,8 +19,7 @@ cypress/videos
 # Previous lab materials
 /descore/
 /lab2_photos/
-/backend/data/users.json
-/backend/data/ratings.json
+/backend/data/*.json
 /backend/.env
 /backend/.env.*
 !/backend/.env.example
