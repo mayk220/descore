@@ -1,14 +1,68 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useApi } from "../hooks/useApi";
+import { gameSlug } from "../utils/gameSlug";
 import styles from "./Header.module.css";
 
-function Header({ isRegistered, onAccountClick }) {
+const isApiConfigured = Boolean(import.meta.env.VITE_API_URL);
+
+function Header({ isRegistered, onRegisterClick, onLoggedOut }) {
+  const { request } = useApi();
   const searchInputRef = useRef(null);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [games, setGames] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchError, setSearchError] = useState(
+    isApiConfigured ? "" : "Пошук недоступний: API не налаштовано.",
+  );
+  const [isSearchLoading, setIsSearchLoading] = useState(isApiConfigured);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isApiConfigured) return;
+
+    request("/games")
+      .then(setGames)
+      .catch((error) => {
+        setSearchError(error.message || "Не вдалося завантажити каталог ігор.");
+        console.error("Не вдалося завантажити ігри для пошуку", error);
+      })
+      .finally(() => setIsSearchLoading(false));
+  }, [request]);
+
+  const matchingGames = searchQuery.trim()
+    ? games
+        .filter((game) =>
+          game.title.toLocaleLowerCase("uk-UA").includes(searchQuery.trim().toLocaleLowerCase("uk-UA")),
+        )
+        .sort((first, second) => {
+          const query = searchQuery.trim().toLocaleLowerCase("uk-UA");
+          return (
+            Number(!first.title.toLocaleLowerCase("uk-UA").startsWith(query)) -
+            Number(!second.title.toLocaleLowerCase("uk-UA").startsWith(query))
+          );
+        })
+        .slice(0, 8)
+    : [];
 
   function focusSearch() {
     searchInputRef.current?.focus();
+  }
+
+  function openGame(game) {
+    setSearchQuery("");
+    setIsSearchOpen(false);
+    navigate(`/game/${gameSlug(game.title)}`);
+  }
+
+  function handleSearchKeyDown(event) {
+    if (event.key === "Escape") {
+      setIsSearchOpen(false);
+    } else if (event.key === "Enter" && matchingGames[0]) {
+      event.preventDefault();
+      openGame(matchingGames[0]);
+    }
   }
 
   function openProfile() {
@@ -20,25 +74,79 @@ function Header({ isRegistered, onAccountClick }) {
   }
 
   function logout() {
+    localStorage.removeItem("descoreUser");
     localStorage.removeItem("userName");
     localStorage.removeItem("userEmail");
+    localStorage.removeItem("descoreToken");
+    setIsProfileMenuOpen(false);
+    onLoggedOut?.();
   }
 
   return (
     <header>
       <div className={styles["search-bar"]}>
         <div className={styles["left-icons"]}>
-          <i className={`${styles["menu-icon"]} fa-solid fa-bars`}></i>
           <Link to="/main" className={styles["logo"]} aria-label="Головна сторінка">
             ds
           </Link>
         </div>
-        <input
-          ref={searchInputRef}
-          type="text"
-          placeholder="Search"
-          className={styles["search-input"]}
-        />
+        <div
+          className={styles["search-container"]}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              setIsSearchOpen(false);
+            }
+          }}
+        >
+          <input
+            ref={searchInputRef}
+            type="search"
+            placeholder="Search"
+            aria-label="Пошук ігор"
+            aria-expanded={isSearchOpen && Boolean(searchQuery.trim())}
+            aria-controls="game-search-results"
+            className={styles["search-input"]}
+            value={searchQuery}
+            onChange={(event) => {
+              setSearchQuery(event.target.value);
+              setIsSearchOpen(true);
+            }}
+            onFocus={() => setIsSearchOpen(true)}
+            onKeyDown={handleSearchKeyDown}
+          />
+          {isSearchOpen && searchQuery.trim() && (
+            <div
+              id="game-search-results"
+              className={styles["search-results"]}
+              role="listbox"
+              aria-label="Результати пошуку ігор"
+            >
+              {isSearchLoading ? (
+                <p className={styles["search-message"]}>Завантаження каталогу…</p>
+              ) : searchError ? (
+                <p className={styles["search-message"]} role="alert">
+                  {searchError}
+                </p>
+              ) : matchingGames.length ? (
+                matchingGames.map((game) => (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected="false"
+                    className={styles["search-result"]}
+                    key={game.id}
+                    onClick={() => openGame(game)}
+                  >
+                    <img src={game.image} alt="" />
+                    <span>{game.title}</span>
+                  </button>
+                ))
+              ) : (
+                <p className={styles["search-message"]}>Ігор не знайдено.</p>
+              )}
+            </div>
+          )}
+        </div>
         <div className={styles["right-icons"]}>
           <i
             className={`${styles["search-icon"]} fa-solid fa-magnifying-glass`}
@@ -66,9 +174,11 @@ function Header({ isRegistered, onAccountClick }) {
               </div>
             </div>
           ) : (
-            <button type="button" className={styles["register-btn"]} onClick={onAccountClick}>
-              Реєстрація
-            </button>
+            <>
+              <button type="button" className={styles["register-btn"]} onClick={onRegisterClick}>
+                Реєстрація
+              </button>
+            </>
           )}
         </div>
       </div>
