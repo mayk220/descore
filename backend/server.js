@@ -8,6 +8,8 @@ const ratingRoutes = require("./routes/ratingRoutes");
 const gameRoutes = require("./routes/gameRoutes");
 const franchiseRoutes = require("./routes/franchiseRoutes");
 const editorialRoutes = require("./routes/editorialRoutes");
+const commentRoutes = require("./routes/commentRoutes");
+const favoriteRoutes = require("./routes/favoriteRoutes");
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -24,6 +26,8 @@ app.use("/ratings", ratingRoutes);
 app.use("/games", gameRoutes);
 app.use("/franchises", franchiseRoutes);
 app.use("/editorials", editorialRoutes);
+app.use("/comments", commentRoutes);
+app.use("/favorites", favoriteRoutes);
 
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);

@@ -52,9 +52,7 @@ const defaultHistoryGames = [
   },
 ];
 const ratingsStorageKey = "descoreRatings";
-const favoritesStorageKey = "descoreFavorites";
 const deletedGamesStorageKey = "descoreDeletedGames";
-const commentsStorageKey = "descoreComments";
 const aspectLabels = {
   Геймплей: ["Gameplay", "gameplay"],
   Сюжет: ["Story", "story"],
@@ -76,15 +74,6 @@ function sanitizeCommentHtml(html) {
     [...element.attributes].forEach((attribute) => element.removeAttribute(attribute.name));
   });
   return container.innerHTML;
-}
-
-function getSavedComments() {
-  try {
-    const savedComments = JSON.parse(localStorage.getItem(commentsStorageKey) || "[]");
-    return Array.isArray(savedComments) ? savedComments : [];
-  } catch {
-    return [];
-  }
 }
 
 function getDeletedGameTitles() {
@@ -127,6 +116,21 @@ function hasRating(game) {
   return Number.isFinite(Number(game.rating)) && Number(game.rating) >= 1;
 }
 
+function getStoredUserId() {
+  try {
+    const user = JSON.parse(localStorage.getItem("descoreUser") || "null");
+    return Number.isInteger(Number(user?.id)) ? Number(user.id) : null;
+  } catch {
+    return null;
+  }
+}
+
+function formatCommentDate(date) {
+  if (!date) return "";
+  const parsedDate = new Date(date);
+  return Number.isNaN(parsedDate.getTime()) ? date : parsedDate.toLocaleDateString("uk-UA");
+}
+
 function formatRatedDate(date) {
   if (!date) return "Оцінено";
   const parsedDate = new Date(date);
@@ -145,12 +149,13 @@ function ProfilePage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [isAccountOpen, setIsAccountOpen] = useState(false);
-  const [isRegistered, setIsRegistered] = useState(
-    () => Boolean(localStorage.getItem("userName") && localStorage.getItem("descoreToken")),
+  const [isRegistered, setIsRegistered] = useState(() =>
+    Boolean(localStorage.getItem("userName") && localStorage.getItem("descoreToken")),
   );
   const [accountMode, setAccountMode] = useState("register");
   const commentEditorRef = useRef(null);
-  const [comments, setComments] = useState(getSavedComments);
+  const [comments, setComments] = useState([]);
+  const [commentError, setCommentError] = useState("");
   const [isOfftopic, setIsOfftopic] = useState(false);
   const isHistoryOpen = new URLSearchParams(location.search).get("view") === "ratings";
   const [expandedGame, setExpandedGame] = useState(null);
@@ -158,6 +163,8 @@ function ProfilePage() {
   const [editingTitle, setEditingTitle] = useState(null);
   const [editingForm, setEditingForm] = useState(null);
   const [ratingError, setRatingError] = useState("");
+  const [favoriteError, setFavoriteError] = useState("");
+  const [pendingFavoriteIds, setPendingFavoriteIds] = useState(() => new Set());
   const [isProfileEditing, setIsProfileEditing] = useState(false);
   const [profileForm, setProfileForm] = useState(() => {
     try {
@@ -176,14 +183,7 @@ function ProfilePage() {
     }
   });
   const [profileError, setProfileError] = useState("");
-  const [favoriteGames, setFavoriteGames] = useState(() => {
-    try {
-      const savedFavorites = JSON.parse(localStorage.getItem(favoritesStorageKey) || "[]");
-      return Array.isArray(savedFavorites) ? savedFavorites : [];
-    } catch {
-      return [];
-    }
-  });
+  const [favoriteGames, setFavoriteGames] = useState([]);
   const [historyGames, setHistoryGames] = useState(getHistoryGames);
   const [gameCatalog, setGameCatalog] = useState([]);
   const [franchises, setFranchises] = useState([]);
@@ -192,16 +192,31 @@ function ProfilePage() {
   const profileAvatar = profileForm.avatar || avatarUrl;
   const ratedGamesCount = historyGames.filter(hasRating).length;
   const reviewedGamesCount = historyGames.filter(hasReview).length;
+  const currentUserId = getStoredUserId();
 
   useEffect(() => {
-    localStorage.setItem(favoritesStorageKey, JSON.stringify(favoriteGames));
-  }, [favoriteGames]);
+    request("/comments")
+      .then(({ comments: savedComments }) => {
+        setComments(savedComments);
+        setCommentError("");
+      })
+      .catch((error) => {
+        setCommentError(error.message || "Не вдалося завантажити коментарі");
+      });
 
-  useEffect(() => {
     const token = localStorage.getItem("descoreToken");
     if (!token) return;
 
     const headers = { Authorization: `Bearer ${token}` };
+    request("/favorites/me", { headers })
+      .then(({ favorites }) => {
+        setFavoriteGames(favorites.map((favorite) => Number(favorite.gameId)));
+        setFavoriteError("");
+      })
+      .catch((error) => {
+        setFavoriteError(error.message || "Не вдалося завантажити улюблене");
+      });
+
     request("/franchises/me", { headers })
       .then(({ franchises: ratedFranchises }) => {
         setFranchises(ratedFranchises);
@@ -255,25 +270,85 @@ function ProfilePage() {
         });
       })
       .catch((error) => console.error("Не вдалося завантажити оцінки профілю", error));
-  }, [request]);
+  }, [request, isRegistered]);
 
-  function submitComment() {
+  function getGameId(game) {
+    const catalogGame = gameCatalog.find((item) => item.title === game.title);
+    const gameId = Number(game.gameId || game.id || catalogGame?.id);
+    return Number.isInteger(gameId) && gameId > 0 ? gameId : null;
+  }
+
+  function isFavorite(game) {
+    const gameId = getGameId(game);
+    return gameId !== null && favoriteGames.includes(gameId);
+  }
+
+  async function toggleFavorite(game) {
+    const gameId = getGameId(game);
+    const token = localStorage.getItem("descoreToken");
+    if (!token) {
+      setFavoriteError("Увійдіть в акаунт, щоб зберігати улюблені ігри");
+      return;
+    }
+    if (gameId === null) {
+      setFavoriteError("Не вдалося знайти гру в каталозі");
+      return;
+    }
+
+    const removing = favoriteGames.includes(gameId);
+    setFavoriteError("");
+    setPendingFavoriteIds((current) => new Set(current).add(gameId));
+    try {
+      await request(removing ? `/favorites/${gameId}` : "/favorites", {
+        method: removing ? "DELETE" : "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        ...(removing ? {} : { body: JSON.stringify({ gameId }) }),
+      });
+      setFavoriteGames((current) =>
+        removing
+          ? current.filter((favoriteId) => favoriteId !== gameId)
+          : current.includes(gameId)
+            ? current
+            : [...current, gameId],
+      );
+    } catch (error) {
+      setFavoriteError(error.message || "Не вдалося оновити улюблене");
+    } finally {
+      setPendingFavoriteIds((current) => {
+        const next = new Set(current);
+        next.delete(gameId);
+        return next;
+      });
+    }
+  }
+
+  async function submitComment() {
     const editor = commentEditorRef.current;
     const text = editor?.textContent?.trim();
     if (!text) return;
 
-    const newComment = {
-      id: Date.now(),
-      author: username,
-      html: sanitizeCommentHtml(editor.innerHTML),
-      date: new Date().toLocaleDateString("uk-UA"),
-      isOfftopic,
-    };
-    const updatedComments = [newComment, ...comments];
-    setComments(updatedComments);
-    localStorage.setItem(commentsStorageKey, JSON.stringify(updatedComments));
-    editor.innerHTML = "";
-    setIsOfftopic(false);
+    const token = localStorage.getItem("descoreToken");
+    if (!token) {
+      setCommentError("Увійдіть в акаунт, щоб залишити коментар");
+      return;
+    }
+
+    setCommentError("");
+    try {
+      const newComment = await request("/comments", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          html: sanitizeCommentHtml(editor.innerHTML),
+          isOfftopic,
+        }),
+      });
+      setComments((current) => [newComment, ...current]);
+      editor.innerHTML = "";
+      setIsOfftopic(false);
+    } catch (error) {
+      setCommentError(error.message || "Не вдалося опублікувати коментар");
+    }
   }
 
   function applyFormatting(command) {
@@ -281,13 +356,26 @@ function ProfilePage() {
     document.execCommand(command);
   }
 
-  function deleteComment(commentId) {
-    const updatedComments = comments.filter(
-      (publishedComment) => publishedComment.id !== commentId,
-    );
-    setComments(updatedComments);
-    localStorage.setItem(commentsStorageKey, JSON.stringify(updatedComments));
-    setPendingDeleteCommentId(null);
+  async function deleteComment(commentId) {
+    const token = localStorage.getItem("descoreToken");
+    if (!token) {
+      setCommentError("Увійдіть в акаунт, щоб видалити коментар");
+      return;
+    }
+
+    setCommentError("");
+    try {
+      await request(`/comments/${commentId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setComments((current) =>
+        current.filter((publishedComment) => publishedComment.id !== commentId),
+      );
+      setPendingDeleteCommentId(null);
+    } catch (error) {
+      setCommentError(error.message || "Не вдалося видалити коментар");
+    }
   }
 
   function editRating(game) {
@@ -338,7 +426,9 @@ function ProfilePage() {
     }
 
     const gameId =
-      game.gameId || game.id || gameCatalog.find((backendGame) => backendGame.title === game.title)?.id;
+      game.gameId ||
+      game.id ||
+      gameCatalog.find((backendGame) => backendGame.title === game.title)?.id;
 
     if (gameId) {
       try {
@@ -607,19 +697,14 @@ function ProfilePage() {
                   <div className={styles["history-card-main"]}>
                     <button
                       type="button"
-                      className={`${styles["favorite-button"]} ${favoriteGames.includes(game.title) ? styles["is-favorite"] : ""}`}
+                      className={`${styles["favorite-button"]} ${isFavorite(game) ? styles["is-favorite"] : ""}`}
                       aria-label={
-                        favoriteGames.includes(game.title)
+                        isFavorite(game)
                           ? `Прибрати ${game.title} з улюбленого`
                           : `Додати ${game.title} в улюблене`
                       }
-                      onClick={() =>
-                        setFavoriteGames((current) =>
-                          current.includes(game.title)
-                            ? current.filter((title) => title !== game.title)
-                            : [...current, game.title],
-                        )
-                      }
+                      disabled={getGameId(game) === null || pendingFavoriteIds.has(getGameId(game))}
+                      onClick={() => toggleFavorite(game)}
                     >
                       ★
                     </button>
@@ -740,28 +825,22 @@ function ProfilePage() {
 
             <section className={styles["favorites"]}>
               <h2>Улюблене</h2>
+              {favoriteError && <p role="alert">{favoriteError}</p>}
               {favoriteGames.length === 0 ? (
                 <p>Список улюбленого пустий</p>
               ) : (
                 <div className={styles["favorite-games"]}>
-                  {historyGames
-                    .filter((game) => favoriteGames.includes(game.title))
+                  {gameCatalog
+                    .filter((game) => favoriteGames.includes(Number(game.id)))
                     .map((game) => (
                       <div className={styles["favorite-game"]} key={game.title}>
-                        {game.gameId || game.id ? (
-                          <Link
-                            to={`/game/${gameSlug(game.title)}`}
-                            aria-label={`Відкрити сторінку гри ${game.title}`}
-                          >
-                            <img src={game.image} alt={game.title} />
-                            <span>{game.title}</span>
-                          </Link>
-                        ) : (
-                          <>
-                            <img src={game.image} alt={game.title} />
-                            <span>{game.title}</span>
-                          </>
-                        )}
+                        <Link
+                          to={`/game/${gameSlug(game.title)}`}
+                          aria-label={`Відкрити сторінку гри ${game.title}`}
+                        >
+                          <img src={game.image} alt={game.title} />
+                          <span>{game.title}</span>
+                        </Link>
                       </div>
                     ))}
                 </div>
@@ -837,20 +916,23 @@ function ProfilePage() {
                   Оффтоп
                 </button>
               </div>
+              {commentError && <p role="alert">{commentError}</p>}
               {comments.length > 0 && (
                 <div className={styles["published-comments"]}>
                   <h3>Коментарі</h3>
                   {comments.map((publishedComment) => (
                     <article className={styles["published-comment"]} key={publishedComment.id}>
-                      <button
-                        type="button"
-                        className={styles["delete-comment-button"]}
-                        aria-label="Видалити коментар"
-                        title="Видалити коментар"
-                        onClick={() => setPendingDeleteCommentId(publishedComment.id)}
-                      >
-                        &times;
-                      </button>
+                      {Number(publishedComment.userId) === currentUserId && (
+                        <button
+                          type="button"
+                          className={styles["delete-comment-button"]}
+                          aria-label="Видалити коментар"
+                          title="Видалити коментар"
+                          onClick={() => setPendingDeleteCommentId(publishedComment.id)}
+                        >
+                          &times;
+                        </button>
+                      )}
                       {pendingDeleteCommentId === publishedComment.id && (
                         <div className={styles["comment-delete-confirm"]}>
                           <span>Видалити?</span>
@@ -863,9 +945,15 @@ function ProfilePage() {
                         </div>
                       )}
                       <div className={styles["published-comment-meta"]}>
-                        <img src={profileAvatar} alt="" className={styles["comment-avatar"]} />
+                        <img
+                          src={publishedComment.avatar || avatarUrl}
+                          alt=""
+                          className={styles["comment-avatar"]}
+                        />
                         <strong>{publishedComment.author}</strong>
-                        <span>{publishedComment.date}</span>
+                        <span>
+                          {formatCommentDate(publishedComment.createdAt || publishedComment.date)}
+                        </span>
                         {publishedComment.isOfftopic && <em>Оффтоп</em>}
                       </div>
                       <div
