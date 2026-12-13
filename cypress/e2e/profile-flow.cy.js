@@ -12,7 +12,56 @@ const gameRating = {
 };
 
 function visitProfile(path = "/profile", ratings = [], comments = []) {
+  let serverComments = comments.map((comment) => ({
+    ...comment,
+    userId: comment.userId || 1,
+    avatar: comment.avatar || "",
+    createdAt: comment.createdAt || comment.date || "2026-01-01T00:00:00.000Z",
+  }));
+  let favoriteIds = [];
+
   cy.intercept("GET", "**/ratings/me", { body: { ratings } });
+  cy.intercept("GET", "**/comments", (request) => {
+    request.reply({ body: { comments: serverComments } });
+  });
+  cy.intercept("POST", "**/comments", (request) => {
+    const comment = {
+      id: Date.now(),
+      userId: 1,
+      author: "TestPlayer",
+      avatar: "",
+      html: request.body.html,
+      createdAt: new Date().toISOString(),
+      isOfftopic: request.body.isOfftopic,
+    };
+    serverComments = [comment, ...serverComments];
+    request.reply({ statusCode: 201, body: comment });
+  });
+  cy.intercept("DELETE", "**/comments/*", (request) => {
+    const commentId = Number(request.url.split("/").pop());
+    serverComments = serverComments.filter((comment) => comment.id !== commentId);
+    request.reply({ body: { message: "Коментар видалено" } });
+  });
+  cy.intercept("GET", "**/favorites/me", (request) => {
+    request.reply({
+      body: {
+        favorites: favoriteIds.map((gameId) => ({
+          gameId,
+          title: gameTitle,
+          image: "https://example.com/silksong.jpg",
+        })),
+      },
+    });
+  });
+  cy.intercept("POST", "**/favorites", (request) => {
+    favoriteIds = [...new Set([...favoriteIds, Number(request.body.gameId)])];
+    request.reply({ statusCode: 201, body: { message: "Гру додано до улюбленого" } });
+  });
+  cy.intercept("DELETE", "**/favorites/*", (request) => {
+    const gameId = Number(request.url.split("/").pop());
+    favoriteIds = favoriteIds.filter((favoriteId) => favoriteId !== gameId);
+    request.reply({ body: { message: "Гру видалено з улюбленого" } });
+  });
   cy.intercept("GET", "**/games", {
     body: [
       {
@@ -40,6 +89,10 @@ function visitProfile(path = "/profile", ratings = [], comments = []) {
       window.localStorage.setItem("userName", "TestPlayer");
       window.localStorage.setItem("descoreToken", "test-token");
       window.localStorage.setItem(
+        "descoreUser",
+        JSON.stringify({ id: 1, username: "TestPlayer", email: "test@example.com" }),
+      );
+      window.localStorage.setItem(
         "descoreRatings",
         JSON.stringify(
           ratings.map((rating) => ({
@@ -56,7 +109,6 @@ function visitProfile(path = "/profile", ratings = [], comments = []) {
           })),
         ),
       );
-      window.localStorage.setItem("descoreComments", JSON.stringify(comments));
     },
   });
 }
@@ -118,10 +170,16 @@ describe("Profile flow", () => {
     cy.location("pathname").should("eq", "/main");
 
     cy.intercept("GET", "**/ratings/me", { body: { ratings: [] } });
+    cy.intercept("GET", "**/comments", { body: { comments: [] } });
+    cy.intercept("GET", "**/favorites/me", { body: { favorites: [] } });
     cy.visit("/profile", {
       onBeforeLoad(window) {
         window.localStorage.setItem("userName", "TestPlayer");
         window.localStorage.setItem("descoreToken", "test-token");
+        window.localStorage.setItem(
+          "descoreUser",
+          JSON.stringify({ id: 1, username: "TestPlayer", email: "test@example.com" }),
+        );
       },
     });
     cy.contains("button", "Редагувати профіль").should("be.visible");
@@ -176,8 +234,5 @@ describe("Profile flow", () => {
     });
 
     cy.contains("article", comment.html).should("not.exist");
-    cy.window().should((window) => {
-      expect(JSON.parse(window.localStorage.getItem("descoreComments"))).to.deep.equal([]);
-    });
   });
 });

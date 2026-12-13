@@ -6,6 +6,8 @@ describe("ProfilePage", () => {
   beforeEach(() => {
     cy.clearLocalStorage();
     cy.intercept("GET", "**/api/ratings/me", { body: { ratings: [] } });
+    cy.intercept("GET", "**/api/comments", { body: { comments: [] } });
+    cy.intercept("GET", "**/api/favorites/me", { body: { favorites: [] } });
     cy.intercept("GET", "**/api/games", {
       body: [
         {
@@ -30,7 +32,26 @@ describe("ProfilePage", () => {
   });
 
   it("publishes sanitized comments and supports off-topic and delete confirmation", () => {
-    cy.window().then((window) => window.localStorage.setItem("userName", "Player"));
+    cy.window().then((window) => {
+      window.localStorage.setItem("userName", "Player");
+      window.localStorage.setItem("descoreToken", "token");
+      window.localStorage.setItem("descoreUser", JSON.stringify({ id: 1, username: "Player" }));
+    });
+    cy.intercept("POST", "**/api/comments", {
+      statusCode: 201,
+      body: {
+        id: 1,
+        userId: 1,
+        author: "Player",
+        avatar: "",
+        html: "<strong>Hello</strong>",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        isOfftopic: true,
+      },
+    }).as("createComment");
+    cy.intercept("DELETE", "**/api/comments/1", {
+      body: { message: "Коментар видалено" },
+    }).as("deleteComment");
     mount(
       <MemoryRouter>
         <ProfilePage />
@@ -43,12 +64,14 @@ describe("ProfilePage", () => {
     );
     cy.contains("button", "Оффтоп").click();
     cy.contains("button", "Написати").click();
+    cy.wait("@createComment").its("request.body").should("deep.equal", {
+      html: "<strong>Hello</strong>",
+      isOfftopic: true,
+    });
     cy.contains("strong", "Hello").should("be.visible");
     cy.contains("em", "Оффтоп").should("be.visible");
     cy.window().then((window) => {
-      const [comment] = JSON.parse(window.localStorage.getItem("descoreComments"));
-      expect(comment.html).to.equal("<strong>Hello</strong>");
-      expect(comment.html).not.to.contain("onerror");
+      expect(window.localStorage.getItem("descoreComments")).to.be.null;
     });
 
     cy.get('button[aria-label="Видалити коментар"]').click();
@@ -56,6 +79,7 @@ describe("ProfilePage", () => {
     cy.contains("strong", "Hello").should("be.visible");
     cy.get('button[aria-label="Видалити коментар"]').click();
     cy.contains("button", "Так").click();
+    cy.wait("@deleteComment");
     cy.contains("strong", "Hello").should("not.exist");
   });
 
