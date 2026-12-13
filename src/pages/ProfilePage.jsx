@@ -21,36 +21,6 @@ const gameCoverImages = {
   "Hollow Knight: Silksong":
     "https://cdn.cloudflare.steamstatic.com/steam/apps/1030300/library_600x900_2x.jpg",
 };
-const defaultHistoryGames = [
-  {
-    title: "Resident Evil 3",
-    image: gameCoverImages["Resident Evil 3"],
-    date: "23 вересня 2026",
-    rating: 10,
-    details: { Геймплей: 10, Сюжет: 9, Графіка: 10, Звук: 9 },
-  },
-  {
-    title: "Resident Evil 2",
-    image: gameCoverImages["Resident Evil 2"],
-    date: "12 вересня 2026",
-    rating: 10,
-    details: { Геймплей: 10, Сюжет: 10, Графіка: 9, Звук: 9 },
-  },
-  {
-    title: "Shotgun King: The Final Checkmate",
-    image: gameCoverImages["Shotgun King: The Final Checkmate"],
-    date: "4 вересня 2026",
-    rating: 8,
-    details: { Геймплей: 9, Сюжет: 7, Графіка: 8, Звук: 8 },
-  },
-  {
-    title: "The Witcher 3: Wild Hunt - Blood and Wine",
-    image: gameCoverImages["The Witcher 3: Wild Hunt - Blood and Wine"],
-    date: "1 вересня 2026",
-    rating: 10,
-    details: { Геймплей: 10, Сюжет: 10, Графіка: 10, Звук: 9 },
-  },
-];
 const ratingsStorageKey = "descoreRatings";
 const deletedGamesStorageKey = "descoreDeletedGames";
 const aspectLabels = {
@@ -98,12 +68,7 @@ function getHistoryGames() {
   const activeRatings = savedRatings
     .filter((game) => !deletedGames.has(game.title))
     .map((game) => ({ ...game, image: gameCoverImages[game.title] || game.image }));
-  const savedByTitle = new Map(activeRatings.map((game) => [game.title, game]));
-  const remainingDefaults = defaultHistoryGames.filter(
-    (game) => !savedByTitle.has(game.title) && !deletedGames.has(game.title),
-  );
-
-  return [...activeRatings, ...remainingDefaults];
+  return activeRatings;
 }
 
 function hasReview(game) {
@@ -687,9 +652,12 @@ function ProfilePage() {
               </button>
               <h1>Мої оцінки та відгуки</h1>
             </div>
-            <p className={styles["history-count"]}>{historyGames.length} оцінки в іграх</p>
+            <p className={styles["history-count"]}>Оцінено ігор: {historyGames.length}</p>
             {ratingError && !editingTitle && (
               <p className={styles["rating-editor-error"]}>{ratingError}</p>
+            )}
+            {historyGames.length === 0 && (
+              <p className={styles["history-count"]}>Ще немає оцінених ігор.</p>
             )}
             <div className={styles["history-grid"]}>
               {historyGames.map((game) => (

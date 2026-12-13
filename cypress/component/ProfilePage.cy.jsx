@@ -5,7 +5,7 @@ import ProfilePage from "../../src/pages/ProfilePage";
 describe("ProfilePage", () => {
   beforeEach(() => {
     cy.clearLocalStorage();
-    cy.intercept("GET", "**/api/ratings/me", { body: { ratings: [] } });
+    cy.intercept("GET", "**/api/ratings/me", { body: { ratings: [] } }).as("getRatings");
     cy.intercept("GET", "**/api/comments", { body: { comments: [] } });
     cy.intercept("GET", "**/api/favorites/me", { body: { favorites: [] } });
     cy.intercept("GET", "**/api/games", {
@@ -29,6 +29,24 @@ describe("ProfilePage", () => {
         ],
       },
     }).as("getFranchises");
+  });
+
+  it("does not show placeholder ratings for a new account", () => {
+    cy.window().then((window) => {
+      window.localStorage.setItem("userName", "NewPlayer");
+      window.localStorage.setItem("descoreToken", "token");
+      window.localStorage.setItem("descoreUser", JSON.stringify({ id: 2, username: "NewPlayer" }));
+    });
+    mount(
+      <MemoryRouter initialEntries={["/profile?view=ratings"]}>
+        <ProfilePage />
+      </MemoryRouter>,
+    );
+
+    cy.wait(["@getRatings", "@getGames"]);
+    cy.contains("Оцінено ігор: 0").should("be.visible");
+    cy.contains("Ще немає оцінених ігор.").should("be.visible");
+    cy.contains("Resident Evil 3").should("not.exist");
   });
 
   it("publishes sanitized comments and supports off-topic and delete confirmation", () => {
