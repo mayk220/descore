@@ -12,6 +12,7 @@ function userWithoutPassword(user) {
     email: user.email,
     username: user.username,
     avatar: user.avatar || "",
+    createdAt: user.createdAt,
   };
 }
 
@@ -58,7 +59,8 @@ router.post("/register", async (req, res) => {
       [normalizedEmail, normalizedUsername, passwordHash],
     );
     const [rows] = await db.execute(
-      "SELECT id, email, username, avatar FROM users WHERE id = ?",
+      `SELECT id, email, username, avatar, created_at AS createdAt
+       FROM users WHERE id = ?`,
       [result.insertId],
     );
     const user = rows[0];
@@ -78,7 +80,8 @@ router.post("/login", async (req, res) => {
   }
 
   const [rows] = await db.execute(
-    `SELECT id, email, username, password_hash AS passwordHash, avatar
+    `SELECT id, email, username, password_hash AS passwordHash, avatar,
+            created_at AS createdAt
      FROM users WHERE email = ? LIMIT 1`,
     [email.trim().toLowerCase()],
   );
@@ -88,6 +91,19 @@ router.post("/login", async (req, res) => {
   }
 
   return res.json({ ...userWithoutPassword(user), token: getToken(user) });
+});
+
+router.get("/me", requireAuth, async (req, res) => {
+  const [rows] = await db.execute(
+    `SELECT id, email, username, avatar, created_at AS createdAt
+     FROM users WHERE id = ? LIMIT 1`,
+    [req.user.userId],
+  );
+  if (rows.length === 0) {
+    return res.status(404).json({ message: "Користувача не знайдено" });
+  }
+
+  return res.json(userWithoutPassword(rows[0]));
 });
 
 router.patch("/me", requireAuth, async (req, res) => {
@@ -134,7 +150,9 @@ router.patch("/me", requireAuth, async (req, res) => {
 
   try {
     await db.execute(
-      "UPDATE users SET username = ?, email = ?, avatar = ? WHERE id = ?",
+      `UPDATE users
+       SET username = ?, email = ?, avatar = ?
+       WHERE id = ?`,
       [newUsername, newEmail, avatar, req.user.userId],
     );
   } catch (error) {
@@ -145,7 +163,8 @@ router.patch("/me", requireAuth, async (req, res) => {
   }
 
   const [rows] = await db.execute(
-    "SELECT id, email, username, avatar FROM users WHERE id = ?",
+    `SELECT id, email, username, avatar, created_at AS createdAt
+     FROM users WHERE id = ?`,
     [req.user.userId],
   );
   const user = rows[0];
