@@ -19,7 +19,7 @@ function EditorialPage() {
   useEffect(() => {
     if (!import.meta.env.VITE_API_URL) return;
 
-    request(`/editorials/${editorialId}`)
+    request(`/editorials/${editorialId}`) // get
       .then(setEditorial)
       .catch((requestError) => setError(requestError.message));
   }, [editorialId, request]);

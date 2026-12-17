@@ -109,6 +109,40 @@ function formatRatedDate(date) {
   return `Оцінено ${formattedDate}`;
 }
 
+function formatActivityDate(date) {
+  if (!date) return "невідомо";
+  const parsedDate = new Date(date);
+  if (Number.isNaN(parsedDate.getTime())) return "невідомо";
+
+  const today = new Date();
+  const todayStart = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const activityStart = Date.UTC(
+    parsedDate.getFullYear(),
+    parsedDate.getMonth(),
+    parsedDate.getDate(),
+  );
+  const daysSinceActivity = Math.max(0, Math.floor((todayStart - activityStart) / 86_400_000));
+  if (daysSinceActivity === 0) return "сьогодні";
+
+  const count = daysSinceActivity > 30 ? Math.floor(daysSinceActivity / 30) : daysSinceActivity;
+  const unit = daysSinceActivity > 30 ? "місяць" : "день";
+  const pluralForm = new Intl.PluralRules("uk").select(count);
+  const unitLabel =
+    unit === "місяць"
+      ? { one: "місяць", few: "місяці", many: "місяців" }[pluralForm]
+      : { one: "день", few: "дні", many: "днів" }[pluralForm];
+
+  return `${count} ${unitLabel}`;
+}
+
+function formatJoinedDate(date) {
+  if (!date) return "невідомо";
+  const parsedDate = new Date(date);
+  if (Number.isNaN(parsedDate.getTime())) return "невідомо";
+
+  return parsedDate.toLocaleDateString("uk-UA", { month: "long", year: "numeric" });
+}
+
 function ProfilePage() {
   const { request } = useApi();
   const location = useLocation();
@@ -147,6 +181,8 @@ function ProfilePage() {
       };
     }
   });
+  const [profileDates, setProfileDates] = useState({ createdAt: null });
+  const [profileLoadError, setProfileLoadError] = useState("");
   const [profileError, setProfileError] = useState("");
   const [favoriteGames, setFavoriteGames] = useState([]);
   const [historyGames, setHistoryGames] = useState(getHistoryGames);
@@ -173,6 +209,20 @@ function ProfilePage() {
     if (!token) return;
 
     const headers = { Authorization: `Bearer ${token}` };
+    request("/auth/me", { headers })
+      .then((user) => {
+        setProfileForm({
+          username: user.username || "",
+          email: user.email || "",
+          avatar: user.avatar || "",
+        });
+        setProfileDates({ createdAt: user.createdAt });
+        setProfileLoadError("");
+      })
+      .catch((error) => {
+        setProfileLoadError(error.message || "Не вдалося завантажити дані профілю");
+      });
+
     request("/favorites/me", { headers })
       .then(({ favorites }) => {
         setFavoriteGames(favorites.map((favorite) => Number(favorite.gameId)));
@@ -196,11 +246,10 @@ function ProfilePage() {
       .then(([{ ratings }, catalog]) => {
         setGameCatalog(catalog);
         const catalogById = new Map(catalog.map((game) => [Number(game.id), game]));
-        const deletedTitles = getDeletedGameTitles();
         const backendRatings = ratings
           .map((item) => {
             const game = catalogById.get(Number(item.gameId));
-            if (!game || deletedTitles.has(game.title)) return null;
+            if (!game) return null;
 
             const aspects = item.aspects || {};
             return {
@@ -219,20 +268,7 @@ function ProfilePage() {
           })
           .filter(Boolean);
 
-        setHistoryGames((current) => {
-          const games = new Map(current.map((game) => [game.title, game]));
-          backendRatings.forEach((game) => {
-            const localGame = games.get(game.title);
-            const reviews = Object.fromEntries(
-              ["gameplay", "story", "design", "music"].map((aspect) => [
-                aspect,
-                game.reviews?.[aspect] || localGame?.reviews?.[aspect] || "",
-              ]),
-            );
-            games.set(game.title, { ...localGame, ...game, reviews });
-          });
-          return [...games.values()];
-        });
+        setHistoryGames(backendRatings);
       })
       .catch((error) => console.error("Не вдалося завантажити оцінки профілю", error));
   }, [request, isRegistered]);
@@ -549,6 +585,7 @@ function ProfilePage() {
         email: updatedUser.email,
         avatar: updatedUser.avatar || "",
       });
+      setProfileDates({ createdAt: updatedUser.createdAt });
       setIsProfileEditing(false);
     } catch (error) {
       setProfileError(error.message || "Не вдалося зберегти профіль");
@@ -593,8 +630,17 @@ function ProfilePage() {
             <div className={styles["profile-info"]}>
               <h2>{username}</h2>
               <p>{profileForm.email}</p>
-              <p className={styles["profile-activity"]}>Активність: 3 тижні і 6 днів</p>
-              <p className={styles["joined"]}>Приєднався: вересень 2026</p>
+              <p className={styles["profile-activity"]}>
+                Активність: {formatActivityDate(profileDates.createdAt)}
+              </p>
+              <p className={styles["joined"]}>
+                Приєднався: {formatJoinedDate(profileDates.createdAt)}
+              </p>
+              {profileLoadError && (
+                <p className={styles["profile-edit-error"]} role="alert">
+                  {profileLoadError}
+                </p>
+              )}
               <button
                 type="button"
                 className={styles["edit-profile-button"]}

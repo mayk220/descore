@@ -142,7 +142,7 @@ function Header({ isRegistered, onRegisterClick, onLoggedOut }) {
                   </button>
                 ))
               ) : (
-                <p className={styles["search-message"]}>Ігор не знайдено.</p>
+                <p className={styles["search-message"]}>Ігор не знайдено</p>
               )}
             </div>
           )}

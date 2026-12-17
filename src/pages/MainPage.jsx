@@ -100,7 +100,7 @@ function MainPage() {
   useEffect(() => {
     if (!import.meta.env.VITE_API_URL) return;
 
-    request("/editorials")
+    request("/editorials") // get
       .then(setEditorials)
       .catch(() => {});
   }, [request]);
