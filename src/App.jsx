@@ -3,6 +3,7 @@ import GamePage from "./pages/GamePage";
 import MainPage from "./pages/MainPage";
 import ProfilePage from "./pages/ProfilePage";
 import EditorialPage from "./pages/EditorialPage";
+import AppLayout from "./components/AppLayout";
 
 function ProtectedRoute({ children }) {
   const isRegistered = Boolean(
@@ -16,7 +17,7 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/">
+        <Route path="/" element={<AppLayout />}>
           <Route index element={<Navigate to="/main" replace />} />
           <Route path="main" element={<MainPage />} />
           <Route path="game" element={<GamePage />} />

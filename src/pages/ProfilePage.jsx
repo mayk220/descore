@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import Header from "../components/Header";
-import AccountModal from "../components/AccountModal";
 import heroImage from "../assets/hero.png";
 import { useApi } from "../hooks/useApi";
+import { useAppLayout } from "../hooks/useAppLayout";
 import { gameSlug } from "../utils/gameSlug";
 import styles from "../styles/ProfilePage.module.css";
 
@@ -145,13 +144,9 @@ function formatJoinedDate(date) {
 
 function ProfilePage() {
   const { request } = useApi();
+  const { isRegistered } = useAppLayout();
   const location = useLocation();
   const navigate = useNavigate();
-  const [isAccountOpen, setIsAccountOpen] = useState(false);
-  const [isRegistered, setIsRegistered] = useState(() =>
-    Boolean(localStorage.getItem("userName") && localStorage.getItem("descoreToken")),
-  );
-  const [accountMode, setAccountMode] = useState("register");
   const commentEditorRef = useRef(null);
   const [comments, setComments] = useState([]);
   const [commentError, setCommentError] = useState("");
@@ -594,25 +589,6 @@ function ProfilePage() {
 
   return (
     <div className={styles["profile-page"]}>
-      <Header
-        isRegistered={isRegistered}
-        onRegisterClick={() => {
-          setAccountMode("register");
-          setIsAccountOpen(true);
-        }}
-        onLoggedOut={() => {
-          setIsRegistered(false);
-          navigate("/", { replace: true });
-        }}
-      />
-      <AccountModal
-        key={accountMode}
-        isOpen={isAccountOpen}
-        mode={accountMode}
-        onClose={() => setIsAccountOpen(false)}
-        onRegistered={() => setIsRegistered(true)}
-      />
-
       <main className={styles["main-content"]}>
         <section
           className={styles["profile-card"]}

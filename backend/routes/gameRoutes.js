@@ -29,6 +29,39 @@ function formatGame(row) {
 }
 
 router.get("/", async (req, res) => {
+  if (req.query.search !== undefined) {
+    if (typeof req.query.search !== "string") {
+      return res.status(400).json({ message: "search має бути рядком" });
+    }
+
+    const search = req.query.search.trim();
+    if (!search) return res.json([]);
+
+    const requestedLimit = req.query.limit === undefined ? 8 : Number(req.query.limit);
+    if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
+      return res.status(400).json({ message: "limit має бути додатним цілим числом" });
+    }
+
+    const escapedSearch = search.replace(/[!%_]/g, "!$&");
+    const [rows] = await db.execute(
+      `SELECT id, title, franchise_id, image
+       FROM games
+       WHERE title LIKE ? ESCAPE '!'
+       ORDER BY CASE WHEN title LIKE ? ESCAPE '!' THEN 0 ELSE 1 END, title
+       LIMIT ?`,
+      [`%${escapedSearch}%`, `${escapedSearch}%`, Math.min(requestedLimit, 20)],
+    );
+
+    return res.json(
+      rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        franchiseId: row.franchise_id,
+        image: row.image,
+      })),
+    );
+  }
+
   const [rows] = await db.execute("SELECT * FROM games ORDER BY id");
   return res.json(rows.map(formatGame));
 });

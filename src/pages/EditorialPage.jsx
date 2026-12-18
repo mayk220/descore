@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import Header from "../components/Header";
-import AccountModal from "../components/AccountModal";
 import { useApi } from "../hooks/useApi";
 import styles from "../styles/EditorialPage.module.css";
 
@@ -10,11 +8,6 @@ function EditorialPage() {
   const { request } = useApi();
   const [editorial, setEditorial] = useState(null);
   const [error, setError] = useState("");
-  const [isAccountOpen, setIsAccountOpen] = useState(false);
-  const [accountMode, setAccountMode] = useState("register");
-  const [isRegistered, setIsRegistered] = useState(
-    () => Boolean(localStorage.getItem("userName") && localStorage.getItem("descoreToken")),
-  );
 
   useEffect(() => {
     if (!import.meta.env.VITE_API_URL) return;
@@ -26,24 +19,6 @@ function EditorialPage() {
 
   return (
     <div className={styles.page}>
-      <Header
-        isRegistered={isRegistered}
-        onRegisterClick={() => {
-          setAccountMode("register");
-          setIsAccountOpen(true);
-        }}
-        onLoggedOut={() => setIsRegistered(false)}
-        onProfileClick={() => {}}
-        onLogoClick={() => {}}
-      />
-      <AccountModal
-        key={accountMode}
-        isOpen={isAccountOpen}
-        mode={accountMode}
-        onClose={() => setIsAccountOpen(false)}
-        onRegistered={() => setIsRegistered(true)}
-      />
-
       <main className={styles.content}>
         {error && <p className={styles.error}>{error}</p>}
         {editorial && (
