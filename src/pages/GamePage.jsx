@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import Header from "../components/Header";
-import AccountModal from "../components/AccountModal";
+import { useAppLayout } from "../hooks/useAppLayout";
 import { useApi } from "../hooks/useApi";
 import styles from "../styles/GamePage.module.css";
 
@@ -39,17 +38,13 @@ function getCriticScoreClass(value) {
 
 function GamePage() {
   const { request } = useApi();
+  const { isRegistered } = useAppLayout();
   const { gameId: routeGameId } = useParams();
   const gameIdentifier = routeGameId || "3498";
   const routeNumericId = Number(gameIdentifier);
   const [game, setGame] = useState(null);
   const [isGameLoading, setIsGameLoading] = useState(Boolean(import.meta.env.VITE_API_URL));
   const gameId = game?.id ?? routeNumericId;
-  const [isAccountOpen, setIsAccountOpen] = useState(false);
-  const [accountMode, setAccountMode] = useState("register");
-  const [isRegistered, setIsRegistered] = useState(
-    () => Boolean(localStorage.getItem("userName") && localStorage.getItem("descoreToken")),
-  );
   const [authNotice, setAuthNotice] = useState(false);
   const [isRatingOpen, setIsRatingOpen] = useState(
     () => new URLSearchParams(window.location.search).get("edit") === "1",
@@ -220,16 +215,6 @@ function GamePage() {
   if (!game) {
     return (
       <div className={styles["game-page"]}>
-        <Header
-          isRegistered={isRegistered}
-          onRegisterClick={() => {
-            setAccountMode("register");
-            setIsAccountOpen(true);
-          }}
-          onLoggedOut={() => setIsRegistered(false)}
-          onProfileClick={() => {}}
-          onLogoClick={() => {}}
-        />
         <main className={styles["main-content"]}>
           <section className={styles["description"]}>
             <h2>{isGameLoading ? "Завантаження гри…" : "Гру не знайдено"}</h2>
@@ -246,31 +231,6 @@ function GamePage() {
 
   return (
     <div className={styles["game-page"]}>
-      <Header
-        isRegistered={isRegistered}
-        onRegisterClick={() => {
-          setAccountMode("register");
-          setIsAccountOpen(true);
-        }}
-        onLoggedOut={() => {
-          setIsRegistered(false);
-          setMyRating("");
-          setOverallScore("");
-        }}
-        onProfileClick={() => {}}
-        onLogoClick={() => {}}
-      />
-      <AccountModal
-        key={accountMode}
-        isOpen={isAccountOpen}
-        mode={accountMode}
-        onClose={() => setIsAccountOpen(false)}
-        onRegistered={() => {
-          setIsRegistered(true);
-          setAuthNotice(false);
-        }}
-      />
-
       <header className={styles["header"]}>
         <h1>{game.title}</h1>
         <div className={styles["rate-class"]}>

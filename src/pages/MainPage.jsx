@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react";
-import Header from "../components/Header";
-import AccountModal from "../components/AccountModal";
 import GameCard from "../components/GameCard";
 import EditorialCard from "../components/EditorialCard";
 import { useApi } from "../hooks/useApi";
@@ -90,12 +88,7 @@ const fallbackEditorials = [
 
 function MainPage() {
   const { request } = useApi();
-  const [isModalOpen, setIsModalOpen] = useState(false);
   const [editorials, setEditorials] = useState(fallbackEditorials);
-  const [accountMode, setAccountMode] = useState("register");
-  const [isRegistered, setIsRegistered] = useState(
-    () => Boolean(localStorage.getItem("userName") && localStorage.getItem("descoreToken")),
-  );
 
   useEffect(() => {
     if (!import.meta.env.VITE_API_URL) return;
@@ -107,22 +100,6 @@ function MainPage() {
 
   return (
     <>
-      <Header
-        isRegistered={isRegistered}
-        onRegisterClick={() => {
-          setAccountMode("register");
-          setIsModalOpen(true);
-        }}
-        onLoggedOut={() => setIsRegistered(false)}
-      />
-      <AccountModal
-        key={accountMode}
-        isOpen={isModalOpen}
-        mode={accountMode}
-        onClose={() => setIsModalOpen(false)}
-        onRegistered={() => setIsRegistered(true)}
-      />
-
       <div className={styles.section}>
         <h2>Новинки</h2>
         <div className={styles["games-grid"]}>

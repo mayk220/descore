@@ -9,42 +9,50 @@ const isApiConfigured = Boolean(import.meta.env.VITE_API_URL);
 function Header({ isRegistered, onRegisterClick, onLoggedOut }) {
   const { request } = useApi();
   const searchInputRef = useRef(null);
+  const searchRequestId = useRef(0);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [games, setGames] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [searchError, setSearchError] = useState(
-    isApiConfigured ? "" : "Пошук недоступний: API не налаштовано.",
-  );
-  const [isSearchLoading, setIsSearchLoading] = useState(isApiConfigured);
+  const [searchError, setSearchError] = useState("");
+  const [isSearchLoading, setIsSearchLoading] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!isApiConfigured) return;
+    const query = searchQuery.trim();
+    const requestId = ++searchRequestId.current;
 
-    request("/games")
-      .then(setGames)
-      .catch((error) => {
-        setSearchError(error.message || "Не вдалося завантажити каталог ігор.");
-        console.error("Не вдалося завантажити ігри для пошуку", error);
-      })
-      .finally(() => setIsSearchLoading(false));
-  }, [request]);
+    if (!query) return undefined;
 
-  const matchingGames = searchQuery.trim()
-    ? games
-        .filter((game) =>
-          game.title.toLocaleLowerCase("uk-UA").includes(searchQuery.trim().toLocaleLowerCase("uk-UA")),
-        )
-        .sort((first, second) => {
-          const query = searchQuery.trim().toLocaleLowerCase("uk-UA");
-          return (
-            Number(!first.title.toLocaleLowerCase("uk-UA").startsWith(query)) -
-            Number(!second.title.toLocaleLowerCase("uk-UA").startsWith(query))
-          );
+    const timeoutId = setTimeout(() => {
+      if (!isApiConfigured) {
+        setSearchError("Пошук недоступний: API не налаштовано.");
+        setIsSearchLoading(false);
+        return;
+      }
+
+      request(`/games?search=${encodeURIComponent(query)}&limit=8`)
+        .then((results) => {
+          if (searchRequestId.current === requestId) setGames(results);
         })
-        .slice(0, 8)
-    : [];
+        .catch((error) => {
+          if (searchRequestId.current === requestId) {
+            setSearchError(error.message || "Не вдалося знайти ігри.");
+            console.error("Не вдалося знайти ігри", error);
+          }
+        })
+        .finally(() => {
+          if (searchRequestId.current === requestId) setIsSearchLoading(false);
+        });
+    }, 250);
+
+    return () => {
+      clearTimeout(timeoutId);
+      if (searchRequestId.current === requestId) searchRequestId.current += 1;
+    };
+  }, [request, searchQuery]);
+
+  const matchingGames = games;
 
   function focusSearch() {
     searchInputRef.current?.focus();
@@ -52,8 +60,19 @@ function Header({ isRegistered, onRegisterClick, onLoggedOut }) {
 
   function openGame(game) {
     setSearchQuery("");
+    setGames([]);
+    setSearchError("");
+    setIsSearchLoading(false);
     setIsSearchOpen(false);
     navigate(`/game/${gameSlug(game.title)}`);
+  }
+
+  function updateSearchQuery(query) {
+    setSearchQuery(query);
+    setGames([]);
+    setSearchError("");
+    setIsSearchLoading(Boolean(query.trim()));
+    setIsSearchOpen(true);
   }
 
   function handleSearchKeyDown(event) {
@@ -107,10 +126,7 @@ function Header({ isRegistered, onRegisterClick, onLoggedOut }) {
             aria-controls="game-search-results"
             className={styles["search-input"]}
             value={searchQuery}
-            onChange={(event) => {
-              setSearchQuery(event.target.value);
-              setIsSearchOpen(true);
-            }}
+            onChange={(event) => updateSearchQuery(event.target.value)}
             onFocus={() => setIsSearchOpen(true)}
             onKeyDown={handleSearchKeyDown}
           />
